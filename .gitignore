@@ -46,3 +46,5 @@ chrome-copiloto-mcp.mjs
 # TypeScript
 *.tsbuildinfo
 node_modules
+
+.vercel

@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+public/assets/
+public/index.html
+dist/
+build/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data
+data/
+
+# Misc
+*.tmp
+server-static.mjs
+server-demo.mjs
+chrome-copiloto-mcp.mjs
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo

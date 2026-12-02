@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { animate } from 'framer-motion';
 
 interface TelemetryBentoProps {
   kpis: { vistos: number; cards: number; aprovados: number };
@@ -8,6 +7,7 @@ interface TelemetryBentoProps {
 export const TelemetryBento: React.FC<TelemetryBentoProps> = ({ kpis }) => {
   const [skillLines, setSkillLines] = useState<string[]>([]);
   const [typewriterIndex, setTypewriterIndex] = useState(0);
+  const [currentText, setCurrentText] = useState('');
 
   useEffect(() => {
     const lines = [
@@ -17,18 +17,32 @@ export const TelemetryBento: React.FC<TelemetryBentoProps> = ({ kpis }) => {
       'framer-motion · lucide-react · JetBrains Mono',
       'CSP rígida · sem CDN · bind 127.0.0.1:3789',
       '3D viewport code-split via React.lazy',
+      'SSE para progresso em tempo real',
+      'API REST para coleta de leads',
     ];
 
-    let i = 0;
+    let lineIdx = 0;
+    let charIdx = 0;
     const interval = setInterval(() => {
-      setTypewriterIndex(i);
-      i = (i + 1) % lines.length;
-    }, 120);
+      const line = lines[lineIdx];
+      if (!line) {
+        setCurrentText('');
+        lineIdx = 0;
+        charIdx = 0;
+        return;
+      }
+
+      setCurrentText(line.slice(0, charIdx));
+      charIdx++;
+
+      if (charIdx > line.length) {
+        charIdx = 0;
+        lineIdx = (lineIdx + 1) % lines.length;
+      }
+    }, 40);
 
     return () => clearInterval(interval);
   }, []);
-
-  const currentLine = skillLines[typewriterIndex] || '';
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -59,7 +73,7 @@ export const TelemetryBento: React.FC<TelemetryBentoProps> = ({ kpis }) => {
           Live Skill Stream
         </h3>
         <div className="h-24 overflow-hidden font-mono text-[11px] leading-tight text-[#FFFFFF]/60">
-          {currentLine}
+          {currentText}
         </div>
       </div>
 

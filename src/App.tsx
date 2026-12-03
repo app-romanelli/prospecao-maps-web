@@ -1,4 +1,9 @@
 import React, { useEffect, useState, Suspense, lazy } from 'react';
+import { EmptyState } from './components/EmptyState';
+import { RecordDetail } from './components/RecordDetail';
+import { AnimatedTableRow } from './components/AnimatedTableRow';
+import { ToastContainer, useToast } from './hooks/useToast';
+import { useTableSort } from './hooks/useTableSort';
 
 type HUDMode = 'SPATIAL_PIPELINE' | 'NEURAL_GRAPH';
 
@@ -9,7 +14,7 @@ const NeuralGraph = lazy(() =>
   import('./components/hud/NeuralGraph').then((mod) => ({ default: mod.NeuralGraph }))
 );
 
-interface Registro {
+export interface Registro {
   nome_empresa: string;
   categoria: string;
   endereco: string;
@@ -39,6 +44,7 @@ interface JobState {
   registros: Registro[];
   erro: string | null;
   sse: EventSource | null;
+  reconnectAttempts: number;
 }
 
 const App: React.FC = () => {
@@ -49,15 +55,41 @@ const App: React.FC = () => {
     registros: [],
     erro: null,
     sse: null,
+    reconnectAttempts: 0,
   });
   const [form, setForm] = useState({ nicho: 'autopeças', cidade: 'Pouso Alegre MG', limite: '5' });
   const [mode, setMode] = useState<HUDMode>('SPATIAL_PIPELINE');
+  const [selectedRecord, setSelectedRecord] = useState<Registro | null>(null);
+  const { toasts, addToast, removeToast } = useToast();
+  const { sort, toggleSort } = useTableSort();
 
   const kpis = {
     vistos: job.progresso.vistos,
     cards: job.progresso.cards,
     aprovados: job.progresso.aprovados,
   };
+
+  const sortedRegistros = [...job.registros].sort((a, b) => {
+    if (!sort.column) return 0;
+    
+    let aVal: string | number;
+    let bVal: string | number;
+    
+    if (sort.column === 'nota_google') {
+      aVal = parseFloat(a.nota_google) || 0;
+      bVal = parseFloat(b.nota_google) || 0;
+    } else if (sort.column === 'numero_avaliacoes') {
+      aVal = parseInt(a.numero_avaliacoes) || 0;
+      bVal = parseInt(b.numero_avaliacoes) || 0;
+    } else {
+      aVal = String(a[sort.column] || '').toLowerCase();
+      bVal = String(b[sort.column] || '').toLowerCase();
+    }
+    
+    if (aVal < bVal) return sort.direction === 'asc' ? -1 : 1;
+    if (aVal > bVal) return sort.direction === 'asc' ? 1 : -1;
+    return 0;
+  });
 
   const iniciarColeta = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,11 +119,11 @@ const App: React.FC = () => {
     }
   };
 
-  const conectarSSE = (jobId: string) => {
+  const conectarSSE = (jobId: string, attempt = 0) => {
     if (job.sse) job.sse.close();
 
     const es = new EventSource(`http://127.0.0.1:3789/api/jobs/${jobId}/events`);
-    setJob((prev) => ({ ...prev, sse: es, status: 'rodando' }));
+    setJob((prev) => ({ ...prev, sse: es, status: 'rodando', reconnectAttempts: attempt }));
 
     es.onmessage = (evt) => {
       try {
@@ -137,9 +169,11 @@ const App: React.FC = () => {
             },
           }));
           es.close();
+          addToast('Coleta concluída com sucesso', 'success');
         } else if (eventName === 'error') {
           setJob((prev) => ({ ...prev, status: 'erro', erro: payload.mensagem || 'Erro na coleta' }));
           es.close();
+          addToast(payload.mensagem || 'Erro na coleta', 'error');
         } else if (eventName === 'snapshot') {
           setJob((prev) => ({
             ...prev,
@@ -147,13 +181,26 @@ const App: React.FC = () => {
             registros: payload.resultado?.registros ?? [],
           }));
         }
-      } catch {
-        // Ignora erros de parse de eventos individuais
+      } catch (e) {
+        console.error('Parse error:', e);
       }
     };
 
     es.onerror = () => {
       es.close();
+      const newAttempt = attempt + 1;
+      if (newAttempt < 3) {
+        const delay = Math.pow(2, newAttempt) * 1000; // exponential backoff: 2s, 4s
+        addToast(`Reconectando... (tentativa ${newAttempt})`, 'info');
+        setTimeout(() => conectarSSE(jobId, newAttempt), delay);
+      } else {
+        setJob((prev) => ({
+          ...prev,
+          status: 'erro',
+          erro: 'Falha ao conectar ao servidor. Tente novamente.',
+        }));
+        addToast('Falha na conexão. Tente novamente.', 'error');
+      }
     };
   };
 
@@ -165,6 +212,8 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#05070A] text-white selection:bg-[#00F0FF]/30">
+      <ToastContainer toasts={toasts} onRemove={removeToast} />
+      {selectedRecord && <RecordDetail record={selectedRecord} onClose={() => setSelectedRecord(null)} />}
       <header className="topo flex flex-col gap-3 p-4 border-b border-[#FFFFFF]/08">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex flex-col gap-1">
@@ -263,6 +312,7 @@ const App: React.FC = () => {
                     a.href = url;
                     a.download = `prospeccao_${form.nicho}_${form.cidade}.csv`;
                     a.click();
+                    addToast('CSV baixado com sucesso', 'success');
                   }} className="text-[10px] font-mono text-[#00F0FF] hover:text-[#00CCCC] px-2 py-1 rounded hover:bg-[#FFFFFF]/10">Baixar CSV</button>
                 </div>
               </div>
@@ -270,30 +320,34 @@ const App: React.FC = () => {
                 <table className="w-full text-[10px] font-mono border-collapse">
                   <thead>
                     <tr className="border-b border-[#FFFFFF]/10">
-                      <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest">Empresa</th>
-                      <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest">Categoria</th>
-                      <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest">Bairro</th>
-                      <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest">Nota</th>
-                      <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest">Avaliações</th>
+                      <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest cursor-pointer hover:text-[#00F0FF] transition-colors" onClick={() => toggleSort('nome_empresa')}>
+                        Empresa {sort.column === 'nome_empresa' && (sort.direction === 'asc' ? '↑' : '↓')}
+                      </th>
+                      <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest cursor-pointer hover:text-[#00F0FF] transition-colors" onClick={() => toggleSort('categoria')}>Categoria</th>
+                      <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest cursor-pointer hover:text-[#00F0FF] transition-colors" onClick={() => toggleSort('bairro')}>Bairro</th>
+                      <th className="pb-2 text-center text-[#FFFFFF]/50 uppercase tracking-widest cursor-pointer hover:text-[#00F0FF] transition-colors" onClick={() => toggleSort('nota_google')}>
+                        Nota {sort.column === 'nota_google' && (sort.direction === 'asc' ? '↑' : '↓')}
+                      </th>
+                      <th className="pb-2 text-center text-[#FFFFFF]/50 uppercase tracking-widest cursor-pointer hover:text-[#00F0FF] transition-colors" onClick={() => toggleSort('numero_avaliacoes')}>
+                        Avaliações {sort.column === 'numero_avaliacoes' && (sort.direction === 'asc' ? '↑' : '↓')}
+                      </th>
                       <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest">WhatsApp</th>
-                      <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest">Presença</th>
+                      <th className="pb-2 text-left text-[#FFFFFF]/50 uppercase tracking-widest cursor-pointer hover:text-[#00F0FF] transition-colors" onClick={() => toggleSort('nivel_presenca')}>Presença</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {job.registros.map((r, i) => (
-                      <tr key={i} className="border-b border-[#FFFFFF]/05 hover:bg-[#FFFFFF]/05">
-                        <td className="py-2 text-[#FFFFFF]">{r.nome_empresa}</td>
-                        <td className="py-2 text-[#FFFFFF]/70">{r.categoria}</td>
-                        <td className="py-2 text-[#FFFFFF]/70">{r.bairro}</td>
-                        <td className="py-2 text-[#00F0FF]">{r.nota_google}</td>
-                        <td className="py-2 text-[#FFFFFF]/70">{r.numero_avaliacoes}</td>
-                        <td className="py-2">{r.whatsapp ? <a href={r.whatsapp} target="_blank" rel="noopener noreferrer" className="text-[#00FF88] hover:underline">{r.whatsapp}</a> : <span className="text-[#FFFFFF]/30">—</span>}</td>
-                        <td className="py-2 text-[#FFFFFF]/70">{r.nivel_presenca}</td>
-                      </tr>
+                    {sortedRegistros.map((r, i) => (
+                      <AnimatedTableRow key={i} record={r} index={i} onSelect={setSelectedRecord} />
                     ))}
                   </tbody>
                 </table>
               </div>
+            </section>
+          )}
+
+          {job.registros.length === 0 && job.status === 'idle' && (
+            <section className="card bg-[#0B0F17] rounded border border-[#FFFFFF]/08 backdrop-blur-md p-4 flex-1 flex items-center justify-center">
+              <EmptyState />
             </section>
           )}
         </div>

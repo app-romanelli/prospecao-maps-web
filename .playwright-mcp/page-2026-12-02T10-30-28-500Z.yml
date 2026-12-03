@@ -1,0 +1,51 @@
+- generic [ref=f2e1]:
+  - generic [ref=f2e3]:
+    - generic [ref=f2e4]:
+      - generic [aria-hidden] [ref=f2e6]:
+        - generic [ref=f2e7]: Carregando
+        - progressbar [aria-hidden] [ref=f2e8]
+      - main [ref=f2e15]:
+        - generic [ref=f2e16]:
+          - generic [ref=f2e18]:
+            - generic [ref=f2e19]: Fazer Login com o Google
+            - img "GitHub" [ref=f2e23]
+          - generic [ref=f2e24]:
+            - heading "Faça login" [level=1] [ref=f2e25]
+            - generic [ref=f2e27]:
+              - text: Prosseguir para
+              - button "GitHub" [ref=f2e28] [cursor=pointer]
+        - generic [ref=f2e31]:
+          - generic [ref=f2e36]:
+            - generic [ref=f2e41]:
+              - textbox "E-mail ou telefone" [active] [ref=f2e42]
+              - generic [aria-hidden]: E-mail ou telefone
+            - button "Esqueceu o e-mail?" [ref=f2e46] [cursor=pointer]
+          - generic [ref=f2e49]:
+            - text: Consulte a
+            - link "Política de Privacidade" [ref=f2e50] [cursor=pointer]:
+              - /url: https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement
+            - text: e os
+            - link "Termos de Serviço" [ref=f2e51] [cursor=pointer]:
+              - /url: https://docs.github.com/en/site-policy/github-terms/github-terms-of-service
+            - text: do app GitHub antes de usá-lo.
+        - generic [ref=f2e53]:
+          - button "Avançar" [ref=f2e57]
+          - button "Criar conta" [ref=f2e65]
+    - contentinfo [ref=f2e72]:
+      - combobox "Alterar idioma Português (Brasil)" [ref=f2e76] [cursor=pointer]:
+        - generic [aria-hidden]:
+          - generic: Português (Brasil)
+      - list [ref=f2e78]:
+        - listitem [ref=f2e79]:
+          - link "Abrir a Central de Ajuda da Conta do Google (link externo, abre em uma nova janela)" [ref=f2e80] [cursor=pointer]:
+            - /url: https://support.google.com/accounts?hl=pt-BR&p=account_iph
+            - text: Ajuda
+        - listitem [ref=f2e81]:
+          - link "Política de Privacidade (link externo, abre em uma nova janela)" [ref=f2e82] [cursor=pointer]:
+            - /url: https://accounts.google.com/TOS?loc=BR&hl=pt-BR&privacy=true
+            - text: Privacidade
+        - listitem [ref=f2e83]:
+          - link "Termos de Serviço do Google (link externo, abre em uma nova janela)" [ref=f2e84] [cursor=pointer]:
+            - /url: https://accounts.google.com/TOS?loc=BR&hl=pt-BR
+            - text: Termos
+  - iframe [ref=f2e85]

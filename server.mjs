@@ -32,7 +32,7 @@ const MAX_EVENTOS = 1000;
 const MAX_CLIENTES_SSE = 10;
 const KEEP_ALIVE_MS = 15_000;
 
-const ESTATICOS = new Set(['/', '/index.html', '/app.js', '/styles.css']);
+const ESTATICOS = new Set(['/', '/index.html', '/app.js', '/styles.css', '/favicon.svg']);
 const TERMINAIS = new Set(['concluido', 'erro', 'cancelado']);
 const TIPOS_PROGRESSO = new Set(['feed', 'card', 'resumo']);
 
@@ -118,6 +118,7 @@ function contentType(nome) {
   if (nome.endsWith('.html')) return 'text/html; charset=utf-8';
   if (nome.endsWith('.js')) return 'text/javascript; charset=utf-8';
   if (nome.endsWith('.css')) return 'text/css; charset=utf-8';
+  if (nome.endsWith('.svg')) return 'image/svg+xml';
   return null;
 }
 
@@ -618,7 +619,7 @@ async function handle(req, res) {
 
   if (metodo === 'GET') {
     let match;
-    if (ESTATICOS.has(caminho)) return servirEstatico(res, caminho);
+    if (ESTATICOS.has(caminho) || servindoAssetSeguro(caminho)) return servirEstatico(res, caminho);
 
     match = /^\/api\/jobs\/([^/]+)\/events$/.exec(caminho);
     if (match) {

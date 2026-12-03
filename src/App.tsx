@@ -2,6 +2,7 @@ import React, { useEffect, useState, Suspense, lazy } from 'react';
 import { EmptyState } from './components/EmptyState';
 import { RecordDetail } from './components/RecordDetail';
 import { AnimatedTableRow } from './components/AnimatedTableRow';
+import { ViewportBoundary } from './components/hud/ViewportBoundary';
 import { ToastContainer, useToast } from './hooks/useToast';
 import { useTableSort } from './hooks/useTableSort';
 
@@ -14,28 +15,10 @@ const NeuralGraph = lazy(() =>
   import('./components/hud/NeuralGraph').then((mod) => ({ default: mod.NeuralGraph }))
 );
 
-export interface Registro {
-  nome_empresa: string;
-  categoria: string;
-  endereco: string;
-  bairro: string;
-  telefone: string;
-  whatsapp: string;
-  instagram: string;
-  site: string;
-  nota_google: string;
-  numero_avaliacoes: string;
-  respondeu_avaliacoes: string;
-  pontos_fortes: string;
-  pontos_fracos: string;
-  nivel_presenca: string;
-  pagina_url: string;
-  evidencias: {
-    pagina_maps: string;
-    contatos: Record<string, unknown>;
-    avaliacoes: unknown[];
-  };
-}
+import { normalizarRegistros, numeroPt } from './normalize';
+import type { Registro } from './normalize';
+
+export type { Registro };
 
 interface JobState {
   jobId: string | null;
@@ -76,11 +59,11 @@ const App: React.FC = () => {
     let bVal: string | number;
     
     if (sort.column === 'nota_google') {
-      aVal = parseFloat(a.nota_google) || 0;
-      bVal = parseFloat(b.nota_google) || 0;
+      aVal = numeroPt(a.nota_google);
+      bVal = numeroPt(b.nota_google);
     } else if (sort.column === 'numero_avaliacoes') {
-      aVal = parseInt(a.numero_avaliacoes) || 0;
-      bVal = parseInt(b.numero_avaliacoes) || 0;
+      aVal = numeroPt(a.numero_avaliacoes);
+      bVal = numeroPt(b.numero_avaliacoes);
     } else {
       aVal = String(a[sort.column] || '').toLowerCase();
       bVal = String(b[sort.column] || '').toLowerCase();
@@ -123,70 +106,75 @@ const App: React.FC = () => {
     if (job.sse) job.sse.close();
 
     const es = new EventSource(`http://127.0.0.1:3789/api/jobs/${jobId}/events`);
+    let encerrado = false;
     setJob((prev) => ({ ...prev, sse: es, status: 'rodando', reconnectAttempts: attempt }));
 
-    es.onmessage = (evt) => {
-      try {
-        const linha = evt.data;
-        if (!linha.trim()) return;
-
-        let eventName = 'message';
-        let dataStr = '';
-        const lines = linha.split('\n');
-        for (const l of lines) {
-          if (l.startsWith('event:')) eventName = l.slice(6).trim();
-          else if (l.startsWith('data:')) dataStr = l.slice(5).trim();
+    // O servidor usa eventos nomeados (`event: start`, `event: progress`, etc.).
+    // `EventSource.onmessage` só recebe eventos sem nome — por isso os listeners explícitos.
+    const aoReceber = (evento: string, tratar: (payload: any) => void) => {
+      es.addEventListener(evento, (evt: MessageEvent) => {
+        try {
+          if (!evt.data) return;
+          tratar(JSON.parse(evt.data));
+        } catch (e) {
+          console.error(`Parse error (${evento}):`, e);
         }
-
-        if (!dataStr) return;
-
-        const payload = JSON.parse(dataStr);
-
-        if (eventName === 'start') {
-          setJob((prev) => ({ ...prev, status: 'rodando' }));
-        } else if (eventName === 'progress') {
-          setJob((prev) => ({
-            ...prev,
-            progresso: {
-              cards: payload.cards ?? 0,
-              vistos: payload.vistos ?? 0,
-              aprovados: payload.aprovados ?? 0,
-              descartados: payload.descartados ?? 0,
-              ultimaMensagem: payload.mensagem || '',
-            },
-          }));
-        } else if (eventName === 'done') {
-          setJob((prev) => ({
-            ...prev,
-            status: 'concluido',
-            registros: payload.resultado?.registros ?? [],
-            progresso: {
-              cards: payload.resultado?.total_cards ?? 0,
-              aprovados: payload.resultado?.registros?.length ?? 0,
-              vistos: prev.progresso.vistos,
-              descartados: payload.resultado?.descartados ?? 0,
-              ultimaMensagem: `concluído: ${payload.resultado?.registros?.length ?? 0} registro(s)`,
-            },
-          }));
-          es.close();
-          addToast('Coleta concluída com sucesso', 'success');
-        } else if (eventName === 'error') {
-          setJob((prev) => ({ ...prev, status: 'erro', erro: payload.mensagem || 'Erro na coleta' }));
-          es.close();
-          addToast(payload.mensagem || 'Erro na coleta', 'error');
-        } else if (eventName === 'snapshot') {
-          setJob((prev) => ({
-            ...prev,
-            status: payload.status === 'concluido' ? 'concluido' : 'rodando',
-            registros: payload.resultado?.registros ?? [],
-          }));
-        }
-      } catch (e) {
-        console.error('Parse error:', e);
-      }
+      });
     };
 
+    aoReceber('start', () => {
+      setJob((prev) => ({ ...prev, status: 'rodando' }));
+    });
+
+    aoReceber('progress', (payload) => {
+      setJob((prev) => ({
+        ...prev,
+        progresso: {
+          cards: payload.cards ?? 0,
+          vistos: payload.vistos ?? 0,
+          aprovados: payload.aprovados ?? 0,
+          descartados: payload.descartados ?? 0,
+          ultimaMensagem: payload.mensagem || '',
+        },
+      }));
+    });
+
+    aoReceber('done', (payload) => {
+      encerrado = true;
+      setJob((prev) => ({
+        ...prev,
+        status: 'concluido',
+        registros: normalizarRegistros(payload.resultado?.registros),
+        progresso: {
+          cards: payload.resultado?.total_cards ?? 0,
+          aprovados: normalizarRegistros(payload.resultado?.registros).length,
+          vistos: prev.progresso.vistos,
+          descartados: payload.resultado?.descartados ?? 0,
+          ultimaMensagem: `concluído: ${normalizarRegistros(payload.resultado?.registros).length} registro(s)`,
+        },
+      }));
+      es.close();
+      addToast('Coleta concluída com sucesso', 'success');
+    });
+
+    aoReceber('error', (payload) => {
+      encerrado = true;
+      setJob((prev) => ({ ...prev, status: 'erro', erro: payload.mensagem || 'Erro na coleta' }));
+      es.close();
+      addToast(payload.mensagem || 'Erro na coleta', 'error');
+    });
+
+    aoReceber('snapshot', (payload) => {
+      setJob((prev) => ({
+        ...prev,
+        status: payload.status === 'concluido' ? 'concluido' : 'rodando',
+        registros: normalizarRegistros(payload.resultado?.registros),
+        progresso: payload.progresso ? { ...prev.progresso, ...payload.progresso } : prev.progresso,
+      }));
+    });
+
     es.onerror = () => {
+      if (encerrado) return;
       es.close();
       const newAttempt = attempt + 1;
       if (newAttempt < 3) {
@@ -354,16 +342,18 @@ const App: React.FC = () => {
 
         <div className="w-full lg:w-96 flex-shrink-0 flex flex-col gap-4">
           <div className="flex-1 bg-[#05070A] rounded border border-[#FFFFFF]/08 backdrop-blur-sm relative">
-            <Suspense fallback={
-              <div className="flex h-full items-center justify-center">
-                <div className="flex flex-col items-center gap-2">
-                  <div className="w-8 h-8 border-4 border-[#00F0FF]/30 border-t-[#00F0FF] rounded-full animate-spin mx-auto mb-4" />
-                  <span className="text-xs font-mono text-[#00F0FF]/60 uppercase tracking-widest">Viewport 3D — carregando…</span>
+            <ViewportBoundary>
+              <Suspense fallback={
+                <div className="flex h-full items-center justify-center">
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="w-8 h-8 border-4 border-[#00F0FF]/30 border-t-[#00F0FF] rounded-full animate-spin mx-auto mb-4" />
+                    <span className="text-xs font-mono text-[#00F0FF]/60 uppercase tracking-widest">Viewport 3D — carregando…</span>
+                  </div>
                 </div>
-              </div>
-            }>
-              {mode === 'SPATIAL_PIPELINE' ? <SpatialPipeline kpis={kpis} /> : <NeuralGraph kpis={kpis} />}
-            </Suspense>
+              }>
+                {mode === 'SPATIAL_PIPELINE' ? <SpatialPipeline kpis={kpis} /> : <NeuralGraph kpis={kpis} />}
+              </Suspense>
+            </ViewportBoundary>
           </div>
         </div>
       </div>

@@ -4,8 +4,7 @@ node_modules/
 .pnp.js
 
 # Build output
-public/assets/
-public/index.html
+public/
 dist/
 build/
 
@@ -48,3 +47,4 @@ chrome-copiloto-mcp.mjs
 node_modules
 
 .vercel
+tests/*.png

@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import { Registro } from '../App';
 
 interface AnimatedTableRowProps {
@@ -10,12 +9,12 @@ interface AnimatedTableRowProps {
 
 export const AnimatedTableRow: React.FC<AnimatedTableRowProps> = ({ record, index, onSelect }) => {
   return (
-    <motion.tr
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.05 }}
+    <tr
       className="border-b border-[#FFFFFF]/05 hover:bg-[#FFFFFF]/05 cursor-pointer transition-colors"
       onClick={() => onSelect(record)}
+      style={{
+        animation: `fadeIn 0.3s ease-out ${index * 0.05}s both`,
+      }}
     >
       <td className="py-2 text-[#FFFFFF] hover:text-[#00F0FF] transition-colors">{record.nome_empresa}</td>
       <td className="py-2 text-[#FFFFFF]/70">{record.categoria}</td>
@@ -38,6 +37,6 @@ export const AnimatedTableRow: React.FC<AnimatedTableRowProps> = ({ record, inde
         )}
       </td>
       <td className="py-2 text-[#FFFFFF]/70">{record.nivel_presenca}</td>
-    </motion.tr>
+    </tr>
   );
 };

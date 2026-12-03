@@ -1,7 +1,7 @@
-import React, { useRef, useState } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import React, { useMemo, useRef } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { CatmullRomCurve3, Vector3 } from 'three';
+import { CatmullRomCurve3 } from 'three';
 
 interface SpatialPipelineProps {
   kpis: { vistos: number; cards: number; aprovados: number };
@@ -10,7 +10,7 @@ interface SpatialPipelineProps {
 const Core: React.FC = () => {
   const meshRef = useRef<THREE.Mesh>(null);
 
-  useFrame((state, delta) => {
+  useFrame((_state, delta) => {
     if (meshRef.current) {
       meshRef.current.rotation.x += delta * 0.5;
       meshRef.current.rotation.y += delta * 0.5;
@@ -27,43 +27,40 @@ const Core: React.FC = () => {
 };
 
 const Trail: React.FC = () => {
-  const points = [];
-  const curve = new CatmullRomCurve3([
-    new Vector3(-5, 0, 0),
-    new Vector3(-2, 2, 0),
-    new Vector3(2, -2, 0),
-    new Vector3(5, 0, 0),
-  ]);
-  for (let i = 0; i <= 50; i++) {
-    points.push(curve.getPoint(i / 50));
-  }
+  const geometry = useMemo(() => {
+    const curve = new CatmullRomCurve3([
+      new THREE.Vector3(-5, 0, 0),
+      new THREE.Vector3(-2, 2, 0),
+      new THREE.Vector3(2, -2, 0),
+      new THREE.Vector3(5, 0, 0),
+    ]);
+    return new THREE.BufferGeometry().setFromPoints(curve.getPoints(50));
+  }, []);
 
   return (
-    <line>
-      <catmullRomCurveGeometry points={points} />
+    <line geometry={geometry}>
       <lineBasicMaterial color="#00FF88" transparent opacity={0.4} />
     </line>
   );
 };
 
-// Helper component for CatmullRomCurve3 geometry
-const CatmullRomCurveGeometry: React.FC<{ points: Vector3[] }> = ({ points }) => {
-  const geometryRef = useRef<THREE.BufferGeometry>(null);
+const CameraRig: React.FC = () => {
+  const target = useMemo(() => new THREE.Vector3(0, 0, 5), []);
 
-  if (!geometryRef.current) {
-    const geometry = new THREE.BufferGeometry().setFromPoints(points);
-    geometryRef.current = geometry;
-  }
+  useFrame((state, delta) => {
+    state.camera.position.lerp(target, delta * 0.1);
+    state.camera.lookAt(0, 0, 0);
+  });
 
-  return <primitive object={geometryRef.current} />;
+  return null;
 };
 
 const Spheres: React.FC = () => {
   const spheres = [
-    { position: [-3, 1, -2], color: '#00F0FF', size: 0.4 },
-    { position: [3, -1, 2], color: '#00FF88', size: 0.5 },
-    { position: [-1, -2, 4], color: '#FF6B00', size: 0.3 },
-    { position: [2, 2, -4], color: '#C084FC', size: 0.4 },
+    { position: [-3, 1, -2] as [number, number, number], color: '#00F0FF', size: 0.4 },
+    { position: [3, -1, 2] as [number, number, number], color: '#00FF88', size: 0.5 },
+    { position: [-1, -2, 4] as [number, number, number], color: '#FF6B00', size: 0.3 },
+    { position: [2, 2, -4] as [number, number, number], color: '#C084FC', size: 0.4 },
   ];
 
   return (
@@ -78,17 +75,7 @@ const Spheres: React.FC = () => {
   );
 };
 
-export const SpatialPipeline: React.FC<SpatialPipelineProps> = ({ kpis }) => {
-  const cameraRef = useRef<THREE.PerspectiveCamera>(null);
-  const [target, setTarget] = useState(new Vector3(0, 0, 5));
-
-  useFrame((state, delta) => {
-    if (cameraRef.current) {
-      cameraRef.current.position.lerp(target, delta * 0.1);
-      cameraRef.current.lookAt(0, 0, 0);
-    }
-  });
-
+export const SpatialPipeline: React.FC<SpatialPipelineProps> = () => {
   return (
     <Canvas
       camera={{ position: [0, 0, 6], fov: 45 }}
@@ -99,14 +86,8 @@ export const SpatialPipeline: React.FC<SpatialPipelineProps> = ({ kpis }) => {
       <ambientLight intensity={0.3} />
       <pointLight position={[10, 10, 10]} intensity={0.5} color="#00F0FF" />
       <pointLight position={[-10, -10, 10]} intensity={0.5} color="#00FF88" />
-      <grid
-        args={[50, 50]}
-        cellSize={1}
-        thickness={1}
-        color="#00F0FF"
-        sectionColor="#FFFFFF/05"
-        sectionSize={10}
-      />
+      <gridHelper args={[50, 50, '#00D9E6', '#0C2230']} />
+      <CameraRig />
       <Core />
       <Trail />
       <Spheres />

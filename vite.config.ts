@@ -18,4 +18,5 @@ export default defineConfig({
     outDir: 'public',
     emptyOutDir: true,
   },
+  publicDir: 'static',
 });
